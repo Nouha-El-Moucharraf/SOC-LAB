@@ -1,0 +1,128 @@
+<!-- ============================================================ -->
+<!-- FINACARDS SOC - Règles de détection personnalisées          -->
+<!-- Alignées PCI DSS v4.0.1                                     -->
+<!-- Plage d'IDs réservée : 100000-119999                        -->
+<!-- ============================================================ -->
+
+<!-- ============================================================ -->
+<!-- FAMILLE 2 : Accès au CDE en dehors des horaires de bureau    -->
+<!-- Playbook IR-002                                              -->
+<!-- Portée : agents du groupe "cde" (application-server,         -->
+<!--          database-server, sftp-server)                       -->
+<!-- Horaires de référence : 8h00-18h00 en semaine                -->
+<!--                                                                -->
+-->
+<!-- ============================================================ -->
+<group name="local,pci_dss_cde,">
+
+  <!-- Connexion SSH réussie en dehors des heures de bureau (nuit, 18h01-07h59) -->
+  <rule id="100010" level="8">
+    <if_sid>5715</if_sid>
+    <if_group>cde</if_group>
+    <time>18:01-07:59</time>
+    <description>Accès CDE (SSH) hors horaires de bureau (nuit) : $(srcip)</description>
+    <group>authentication_success,pci_dss_7.2,pci_dss_10.2,</group>
+  </rule>
+
+  <!-- Connexion SSH réussie durant le weekend -->
+  <rule id="100011" level="8">
+    <if_sid>5715</if_sid>
+    <if_group>cde</if_group>
+    <weekday>saturday,sunday</weekday>
+    <description>Accès CDE (SSH) hors horaires de bureau (weekend) : $(srcip)</description>
+    <group>authentication_success,pci_dss_7.2,pci_dss_10.2,</group>
+  </rule>
+
+  <!-- Connexion applicative réussie en dehors des heures de bureau (nuit) -->
+  <rule id="100012" level="8">
+    <if_group>cde</if_group>
+    <match>login successful|authentication successful|connexion réussie</match>
+    <time>18:01-07:59</time>
+    <description>Accès CDE (application) hors horaires de bureau (nuit) : $(srcip)</description>
+    <group>authentication_success,pci_dss_7.2,pci_dss_10.2,</group>
+  </rule>
+
+  <!-- Connexion applicative réussie durant le weekend -->
+  <rule id="100013" level="8">
+    <if_group>cde</if_group>
+    <match>login successful|authentication successful|connexion réussie</match>
+    <weekday>saturday,sunday</weekday>
+    <description>Accès CDE (application) hors horaires de bureau (weekend) : $(srcip)</description>
+    <group>authentication_success,pci_dss_7.2,pci_dss_10.2,</group>
+  </rule>
+
+</group>
+
+<!-- ============================================================ -->
+<!-- FAMILLE 3 : Escalade de privilèges                           -->
+<!-- Playbook IR-003                                              -->
+<!-- Portée : tous les hôtes Linux surveillés                     -->
+<!-- ============================================================ -->
+<group name="local,privilege_escalation,">
+
+  <!-- Exécution sudo réussie vers root -->
+  <rule id="100020" level="8">
+    <if_sid>5402</if_sid>
+    <description>Escalade de privilèges : commande sudo exécutée avec succès sur $(agent.name)</description>
+    <group>privilege_escalation,pci_dss_7.2,pci_dss_10.2.1.2,pci_dss_10.2.5,</group>
+  </rule>
+
+  <!-- Ajout d'un utilisateur à un groupe privilégié (sudo/root/wheel) -->
+  <rule id="100021" level="10">
+    <match>to group 'sudo'|to group 'root'|to group 'wheel'</match>
+    <description>Escalade de privilèges : utilisateur ajouté à un groupe privilégié sur $(agent.name)</description>
+    <group>privilege_escalation,pci_dss_7.2,pci_dss_10.2.1.2,pci_dss_10.2.5,</group>
+  </rule>
+
+</group>
+
+<!-- ============================================================ -->
+<!-- FAMILLE 4 : Intégrité des fichiers critiques (FIM)           -->
+<!-- Playbook IR-004                                              -->
+<!-- Portée : serveurs du CDE (groupe "cde")                      -->
+<!-- Nécessite la config syscheck poussée via                     -->
+<!-- /var/ossec/etc/shared/cde/agent.conf (surveille              -->
+<!-- /etc/passwd, /etc/shadow, /etc/sudoers, /etc/finacards)      -->
+<!-- ============================================================ -->
+<group name="local,file_integrity,">
+
+  <!-- Modification d'un fichier surveillé par le FIM -->
+  <rule id="100030" level="9">
+    <if_group>syscheck</if_group>
+    <description>FIM : modification détectée sur un fichier critique ($(file)) sur $(agent.name)</description>
+    <group>file_integrity,pci_dss_11.5.2,pci_dss_10.2.1.1,</group>
+  </rule>
+
+</group>
+
+<!-- ============================================================ -->
+<!-- FAMILLE 5 : Désactivation d'un service de sécurité           -->
+<!-- Playbook IR-005                                              -->
+<!-- Portée : tous hôtes (100040, 100041) / groupe cde (100042)   -->
+<!-- ============================================================ -->
+<group name="local,security_service_disabled,">
+
+  <!-- Arrêt du service d'audit Linux (auditd) -->
+  <rule id="100040" level="10">
+    <if_sid>80703</if_sid>
+    <description>Désactivation du service de sécurité : auditd arrêté sur $(agent.name)</description>
+    <group>security_service_disabled,pci_dss_10.2,pci_dss_10.4.2,</group>
+  </rule>
+
+  <!-- Désactivation du pare-feu local (ufw) -->
+  <rule id="100041" level="10">
+    <if_sid>5402</if_sid>
+    <match>ufw disable|ufw --force disable</match>
+    <description>Désactivation du service de sécurité : pare-feu local (ufw) désactivé sur $(agent.name)</description>
+    <group>security_service_disabled,pci_dss_1.3,pci_dss_10.2,</group>
+  </rule>
+
+  <!-- Arrêt ou déconnexion de l'agent Wazuh (périmètre CDE uniquement) -->
+  <rule id="100042" level="9">
+    <if_sid>500</if_sid>
+    <if_group>cde</if_group>
+    <description>Désactivation du service de sécurité : agent Wazuh arrêté ou déconnecté sur $(agent.name) (périmètre CDE)</description>
+    <group>security_service_disabled,pci_dss_10.2,pci_dss_10.4.2,</group>
+  </rule>
+
+</group>
